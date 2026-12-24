@@ -159,7 +159,7 @@ function exportPdf(scope) {
     y += 7;
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(8);
-    pdf.text(`TerraTrack • Generated ${new Date().toLocaleString()}`, 14, y);
+    pdf.text(`ShaktiNex • Generated ${new Date().toLocaleString()}`, 14, y);
     y += 9;
   }
 
@@ -301,6 +301,29 @@ function renderReportChart(period) {
 
 document.querySelector("#reportPeriodSelect").addEventListener("change", (event) => renderReportChart(event.target.value));
 let machineMap = null;
+let machineAddressLookup = null;
+
+function getMachineAddress(location) {
+  if (!machineAddressLookup) {
+    const [latitude, longitude] = location;
+    const query = new URLSearchParams({
+      format: "jsonv2",
+      lat: String(latitude),
+      lon: String(longitude),
+      addressdetails: "1",
+      zoom: "18"
+    });
+    machineAddressLookup = fetch(`https://nominatim.openstreetmap.org/reverse?${query}`, {
+      headers: { Accept: "application/json" }
+    }).then(async (response) => {
+      if (!response.ok) throw new Error(`Address lookup failed with HTTP ${response.status}.`);
+      const result = await response.json();
+      if (!result.display_name) throw new Error("No street address is available for this location.");
+      return result.display_name;
+    });
+  }
+  return machineAddressLookup;
+}
 
 function initializeMachineMap() {
   const mapLoading = document.querySelector("#mapLoading");
@@ -311,11 +334,89 @@ function initializeMachineMap() {
     }
 
     const location = [16.8524, 74.5815];
-    machineMap = L.map("machineMap", { scrollWheelZoom: false }).setView(location, 13);
-    const tiles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    machineMap = L.map("machineMap", { scrollWheelZoom: true }).setView(location, 14);
+    const streetTiles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-    }).addTo(machineMap);
+    });
+    const satelliteTiles = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      {
+        maxZoom: 19,
+        attribution: 'Tiles &copy; <a href="https://goto.arcgisonline.com/maps/World_Imagery">Esri</a>, Vantor, Earthstar Geographics, and the GIS User Community'
+      }
+    ).addTo(machineMap);
+    const satelliteLabels = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+      {
+        maxZoom: 19,
+        attribution: 'Place labels &amp; boundaries &copy; <a href="https://goto.arcgisonline.com/maps/Reference/World_Boundaries_and_Places">Esri</a>, HERE, Garmin, OpenStreetMap contributors, and the GIS user community'
+      }
+    );
+    const satelliteRoads = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
+      {
+        maxZoom: 19,
+        attribution: 'Transportation data &copy; Esri, HERE, Garmin, OpenStreetMap contributors'
+      }
+    );
+    satelliteRoads.addTo(machineMap);
+    satelliteLabels.addTo(machineMap);
+    L.control.layers(
+      { "Hybrid (satellite + roads)": satelliteTiles, "Street map": streetTiles },
+      null,
+      { collapsed: false, position: "topright" }
+    ).addTo(machineMap);
+    machineMap.on("baselayerchange", (event) => {
+      if (event.layer === satelliteTiles) {
+        satelliteRoads.addTo(machineMap);
+        satelliteLabels.addTo(machineMap);
+      } else {
+        satelliteRoads.removeFrom(machineMap);
+        satelliteLabels.removeFrom(machineMap);
+      }
+    });
+    const mapContainer = machineMap.getContainer();
+    const fullscreenControl = L.control({ position: "bottomright" });
+    fullscreenControl.onAdd = () => {
+      const button = L.DomUtil.create("button", "leaflet-bar map-fullscreen-control");
+      button.type = "button";
+      button.setAttribute("aria-label", "View map fullscreen");
+      button.title = "View map fullscreen";
+
+      const enterIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M4 4l6 6M20 9V4h-5m5 0-6 6M4 15v5h5m-5 0 6-6m10 1v5h-5m5 0-6-6"/></svg>';
+      const exitIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4m0-5 5 5m6-5v5h5m0-5-5 5M9 20v-5H4m0 5 5-5m6 5v-5h5m0 5-5-5"/></svg>';
+
+      const updateFullscreenButton = () => {
+        const isFullscreen = document.fullscreenElement === mapContainer;
+        button.setAttribute("aria-label", isFullscreen ? "Exit map fullscreen" : "View map fullscreen");
+        button.title = isFullscreen ? "Exit map fullscreen" : "View map fullscreen";
+        button.innerHTML = isFullscreen ? exitIcon : enterIcon;
+        window.requestAnimationFrame(() => machineMap.invalidateSize());
+      };
+
+      button.addEventListener("click", async () => {
+        try {
+          if (document.fullscreenElement === mapContainer) {
+            await document.exitFullscreen();
+          } else if (mapContainer.requestFullscreen) {
+            await mapContainer.requestFullscreen();
+          } else {
+            throw new Error("Fullscreen is not supported by this browser.");
+          }
+        } catch (error) {
+          mapLoading.hidden = false;
+          mapLoading.textContent = error.message || "Could not open the map fullscreen.";
+        }
+      });
+      L.DomEvent.disableClickPropagation(button);
+      L.DomEvent.disableScrollPropagation(button);
+      document.addEventListener("fullscreenchange", updateFullscreenButton);
+      machineMap.on("unload", () => document.removeEventListener("fullscreenchange", updateFullscreenButton));
+      updateFullscreenButton();
+      return button;
+    };
+    fullscreenControl.addTo(machineMap);
     const icon = L.divIcon({
       className: "",
       html: '<span class="harvester-map-marker">H</span>',
@@ -323,11 +424,47 @@ function initializeMachineMap() {
       iconAnchor: [15, 15]
     });
 
-    L.marker(location, { icon }).addTo(machineMap)
-      .bindPopup("<strong>SH-240</strong><br>Sangli, Maharashtra");
-    tiles.once("tileload", () => { mapLoading.hidden = true; });
-    tiles.once("tileerror", () => {
+    const popupContent = document.createElement("div");
+    const machineName = document.createElement("strong");
+    machineName.textContent = "SH-240";
+    const machineAddress = document.createElement("div");
+    machineAddress.className = "machine-popup-address";
+    machineAddress.textContent = "Opening address lookup…";
+    const addressAttribution = document.createElement("a");
+    addressAttribution.href = "https://www.openstreetmap.org/copyright";
+    addressAttribution.target = "_blank";
+    addressAttribution.rel = "noopener noreferrer";
+    addressAttribution.textContent = "Address data © OpenStreetMap";
+    popupContent.append(machineName, machineAddress, addressAttribution);
+
+    const machineMarker = L.marker(location, { icon }).addTo(machineMap).bindPopup(popupContent);
+    machineMarker.on("popupopen", async () => {
+      if (machineAddress.dataset.loaded) return;
+      machineAddress.textContent = "Looking up address…";
+      try {
+        machineAddress.textContent = await getMachineAddress(location);
+        machineAddress.dataset.loaded = "true";
+      } catch (error) {
+        console.error("Could not look up the harvester address.", error);
+        machineAddress.textContent = "Street address unavailable. Reload the page to retry.";
+        machineAddress.dataset.loaded = "failed";
+      }
+    });
+    streetTiles.once("tileload", () => { mapLoading.hidden = true; });
+    streetTiles.once("tileerror", () => {
       mapLoading.textContent = "Map tiles unavailable. Check your internet connection.";
+    });
+    satelliteTiles.once("tileload", () => { mapLoading.hidden = true; });
+    satelliteTiles.once("tileerror", () => {
+      mapLoading.textContent = "Satellite tiles unavailable. Check your internet connection.";
+    });
+    satelliteLabels.once("tileload", () => { mapLoading.hidden = true; });
+    satelliteLabels.once("tileerror", () => {
+      mapLoading.textContent = "Satellite place labels unavailable. Check your internet connection.";
+    });
+    satelliteRoads.once("tileload", () => { mapLoading.hidden = true; });
+    satelliteRoads.once("tileerror", () => {
+      mapLoading.textContent = "Satellite road overlay unavailable. Check your internet connection.";
     });
   }
 
@@ -535,18 +672,12 @@ document.querySelector("#viewAlerts").addEventListener("click", () => {
   window.location.hash = "maintenance";
 });
 
-const profileStorageKey = "terraTrackProfile";
-const defaultProfile = {
-  name: "Arjun Kumar",
-  email: "arjun@example.com",
-  role: "Fleet Manager",
-  region: "Maharashtra, India"
-};
-let profile = JSON.parse(localStorage.getItem(profileStorageKey) || "null") || defaultProfile;
+let profile = null;
+let accessToken = null;
 
 function updateProfileDisplay() {
   document.querySelector(".profile strong").textContent = profile.name;
-  document.querySelector(".profile span").textContent = profile.role || "Fleet Manager";
+  document.querySelector(".profile span").textContent = profile.role === "admin" ? "Administrator" : "User";
   document.querySelector(".profile .avatar").textContent = profile.name
     .split(/\s+/)
     .filter(Boolean)
@@ -558,31 +689,78 @@ function updateProfileDisplay() {
 function fillProfileForm() {
   document.querySelector("#profileName").value = profile.name;
   document.querySelector("#profileEmail").value = profile.email;
-  document.querySelector("#profileRole").value = profile.role;
+  document.querySelector("#profileRole").value = profile.role === "admin" ? "Administrator" : "User";
   document.querySelector("#profileRegion").value = profile.region;
 }
 
-function saveProfile(nextProfile) {
+function setProfile(nextProfile) {
   profile = nextProfile;
-  localStorage.setItem(profileStorageKey, JSON.stringify(profile));
   updateProfileDisplay();
   fillProfileForm();
 }
 
-document.querySelector("#profileForm").addEventListener("submit", (event) => {
-  event.preventDefault();
-  const formData = new FormData(event.currentTarget);
-  saveProfile({
-    name: String(formData.get("name")).trim(),
-    email: String(formData.get("email")).trim(),
-    role: String(formData.get("role")).trim(),
-    region: String(formData.get("region")).trim()
+async function readApiResponse(response) {
+  const data = response.status === 204 ? null : await response.json();
+  if (!response.ok) {
+    const error = new Error(data?.error || "The request could not be completed.");
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+async function refreshAccessToken() {
+  const response = await fetch("/api/auth/refresh", {
+    method: "POST",
+    credentials: "same-origin"
+  });
+  const data = await readApiResponse(response);
+  accessToken = data.accessToken;
+  return data.user;
+}
+
+async function apiRequest(url, options = {}, retryAuth = true) {
+  const headers = new Headers(options.headers || {});
+  if (options.body) headers.set("Content-Type", "application/json");
+  if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+  const response = await fetch(url, {
+    ...options,
+    headers,
+    credentials: "same-origin"
   });
 
+  if (response.status === 401 && retryAuth && url !== "/api/auth/refresh") {
+    try {
+      await refreshAccessToken();
+    } catch (error) {
+      accessToken = null;
+      throw error;
+    }
+    return apiRequest(url, options, false);
+  }
+  return readApiResponse(response);
+}
+
+document.querySelector("#profileForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const formData = new FormData(event.currentTarget);
   const preferences = [...document.querySelectorAll(".setting-row input[name='notification']")]
     .map((input) => input.checked);
-  localStorage.setItem("terraTrackNotificationPreferences", JSON.stringify(preferences));
-  document.querySelector("#settingsMessage").textContent = "Account and preferences saved.";
+
+  try {
+    const data = await apiRequest("/api/auth/me", {
+      method: "PATCH",
+      body: JSON.stringify({
+        name: String(formData.get("name")).trim(),
+        region: String(formData.get("region")).trim()
+      })
+    });
+    setProfile(data.user);
+    localStorage.setItem("terraTrackNotificationPreferences", JSON.stringify(preferences));
+    document.querySelector("#settingsMessage").textContent = "Account and preferences saved.";
+  } catch (error) {
+    document.querySelector("#settingsMessage").textContent = error.message;
+  }
 });
 
 const savedPreferences = localStorage.getItem("terraTrackNotificationPreferences");
@@ -593,9 +771,6 @@ if (savedPreferences) {
   });
 }
 
-fillProfileForm();
-updateProfileDisplay();
-
 const authScreen = document.querySelector("#authScreen");
 const authMessage = document.querySelector("#authMessage");
 
@@ -604,10 +779,11 @@ function setAuthMode(mode) {
   document.querySelector("#signInForm").hidden = isSignUp;
   document.querySelector("#signUpForm").hidden = !isSignUp;
   document.querySelector("#passwordResetForm").hidden = true;
+  document.querySelector("#passwordUpdateForm").hidden = true;
   document.querySelector(".auth-tabs").hidden = false;
   document.querySelector("#authTitle").textContent = isSignUp ? "Create your account" : "Welcome back";
   document.querySelector("#authSubtitle").textContent = isSignUp
-    ? "Create a demo profile to open the fleet dashboard."
+    ? "Create an account to open your fleet dashboard."
     : "Sign in to continue to your fleet dashboard.";
   document.querySelectorAll(".auth-tab").forEach((tab) => {
     const active = tab.dataset.authMode === mode;
@@ -618,7 +794,6 @@ function setAuthMode(mode) {
 }
 
 function openDashboard() {
-  sessionStorage.setItem("terraTrackDemoSession", "active");
   authScreen.hidden = true;
   document.body.classList.remove("auth-active");
   showView(window.location.hash.slice(1) || "overview");
@@ -631,37 +806,97 @@ document.querySelectorAll(".auth-tab").forEach((tab) => {
 document.querySelector("#forgotPassword").addEventListener("click", () => {
   document.querySelector("#signInForm").hidden = true;
   document.querySelector("#signUpForm").hidden = true;
+  document.querySelector("#passwordUpdateForm").hidden = true;
   document.querySelector(".auth-tabs").hidden = true;
   document.querySelector("#passwordResetForm").hidden = false;
   document.querySelector("#passwordResetForm input[name='email']").value =
     document.querySelector("#signInForm input[name='email']").value;
   document.querySelector("#authTitle").textContent = "Reset your password";
-  document.querySelector("#authSubtitle").textContent = "Enter your email to see the demo reset confirmation.";
+  document.querySelector("#authSubtitle").textContent = "Enter your email and we’ll send a password reset link.";
   authMessage.textContent = "";
 });
 
 document.querySelector("#backToSignIn").addEventListener("click", () => setAuthMode("signin"));
 
-document.querySelector("#passwordResetForm").addEventListener("submit", (event) => {
-  event.preventDefault();
-  authMessage.textContent = "If an account exists for this email, reset instructions would be sent. This demo does not send email.";
+document.querySelector("#cancelPasswordUpdate").addEventListener("click", () => {
+  history.replaceState(null, "", window.location.pathname);
+  setAuthMode("signin");
 });
 
-document.querySelector("#signInForm").addEventListener("submit", (event) => {
+document.querySelector("#passwordResetForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const email = String(new FormData(event.currentTarget).get("email")).trim();
-  if (profile.email.toLowerCase() !== email.toLowerCase()) {
-    const name = email.split("@")[0]
-      .split(/[._-]+/)
-      .filter(Boolean)
-      .map((part) => part[0].toUpperCase() + part.slice(1))
-      .join(" ");
-    saveProfile({ ...defaultProfile, name: name || defaultProfile.name, email });
+  authMessage.textContent = "";
+  try {
+    const data = await apiRequest("/api/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email })
+    }, false);
+    authMessage.textContent = data.message;
+    if (data.resetUrl) {
+      const link = document.createElement("a");
+      link.href = data.resetUrl;
+      link.textContent = "Open reset link";
+      link.rel = "noopener";
+      authMessage.append(document.createTextNode(" "), link);
+    }
+  } catch (error) {
+    authMessage.textContent = error.message;
   }
-  openDashboard();
 });
 
-document.querySelector("#signUpForm").addEventListener("submit", (event) => {
+document.querySelector("#passwordUpdateForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const password = String(formData.get("password"));
+    const confirmPassword = String(formData.get("confirmPassword"));
+    if (password !== confirmPassword) {
+      authMessage.textContent = "The passwords do not match.";
+      return;
+    }
+
+    const token = new URLSearchParams(window.location.search).get("resetToken");
+    if (!token) {
+      authMessage.textContent = "The reset link is invalid. Request a new one.";
+      return;
+    }
+
+    authMessage.textContent = "";
+    try {
+      const data = await apiRequest("/api/auth/reset-password", {
+        method: "POST",
+        body: JSON.stringify({ token, password })
+      }, false);
+      history.replaceState(null, "", window.location.pathname);
+      event.currentTarget.reset();
+      setAuthMode("signin");
+      authMessage.textContent = data.message;
+    } catch (error) {
+      authMessage.textContent = error.message;
+    }
+});
+
+document.querySelector("#signInForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const formData = new FormData(event.currentTarget);
+  authMessage.textContent = "";
+  try {
+    const data = await apiRequest("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({
+        email: String(formData.get("email")).trim(),
+        password: String(formData.get("password"))
+      })
+    }, false);
+    accessToken = data.accessToken;
+    setProfile(data.user);
+    openDashboard();
+  } catch (error) {
+    authMessage.textContent = error.message;
+  }
+});
+
+document.querySelector("#signUpForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const formData = new FormData(event.currentTarget);
   const password = String(formData.get("password"));
@@ -671,13 +906,22 @@ document.querySelector("#signUpForm").addEventListener("submit", (event) => {
     return;
   }
 
-  saveProfile({
-    name: String(formData.get("name")).trim(),
-    email: String(formData.get("email")).trim(),
-    role: "Fleet Manager",
-    region: ""
-  });
-  openDashboard();
+  authMessage.textContent = "";
+  try {
+    const data = await apiRequest("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({
+        name: String(formData.get("name")).trim(),
+        email: String(formData.get("email")).trim(),
+        password
+      })
+    }, false);
+    accessToken = data.accessToken;
+    setProfile(data.user);
+    openDashboard();
+  } catch (error) {
+    authMessage.textContent = error.message;
+  }
 });
 
 document.querySelector(".more-btn").addEventListener("click", () => {
@@ -690,8 +934,14 @@ document.querySelector("#profileMenu [data-view='settings']").addEventListener("
   window.location.hash = "settings";
 });
 
-function signOut() {
-  sessionStorage.removeItem("terraTrackDemoSession");
+async function signOut() {
+  try {
+    await apiRequest("/api/auth/logout", { method: "POST" }, false);
+  } catch (error) {
+    document.querySelector("#settingsMessage").textContent = error.message;
+  }
+  accessToken = null;
+  profile = null;
   document.querySelector("#profileMenu").hidden = true;
   document.body.classList.add("auth-active");
   authScreen.hidden = false;
@@ -703,11 +953,28 @@ function signOut() {
 document.querySelector("#signOut").addEventListener("click", signOut);
 document.querySelector("#signOutSettings").addEventListener("click", signOut);
 
-if (sessionStorage.getItem("terraTrackDemoSession") === "active") {
-  authScreen.hidden = true;
-} else {
+async function restoreSession() {
   document.body.classList.add("auth-active");
+  if (new URLSearchParams(window.location.search).has("resetToken")) {
+    document.querySelector("#signInForm").hidden = true;
+    document.querySelector("#signUpForm").hidden = true;
+    document.querySelector("#passwordResetForm").hidden = true;
+    document.querySelector("#passwordUpdateForm").hidden = false;
+    document.querySelector(".auth-tabs").hidden = true;
+    document.querySelector("#authTitle").textContent = "Choose a new password";
+    document.querySelector("#authSubtitle").textContent = "Enter your new password to finish resetting your account.";
+    return;
+  }
+  try {
+    setProfile(await refreshAccessToken());
+    openDashboard();
+  } catch (error) {
+    if (error.status !== 401) {
+      authMessage.textContent = "Unable to connect to the account service. Please try again.";
+    }
+  }
 }
+restoreSession();
 
 document.querySelector(".menu-toggle").addEventListener("click", () => {
   document.querySelector(".sidebar").classList.toggle("open");

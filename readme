@@ -1,1 +1,24 @@
-Create sample Website design for sugarcane harvester telematics features.
+ShaktiNex dashboard
+
+Stack
+- Express and vanilla JavaScript frontend
+- MongoDB with Mongoose models for users and refresh sessions
+- JWT access tokens and rotating, HTTP-only refresh cookies
+
+Setup
+1. Install Node.js 20.19+ and run `npm install`.
+2. Copy `.env.example` to `.env`.
+3. Set `MONGODB_URI` to your MongoDB connection string and replace `JWT_SECRET` with a random value of at least 32 characters.
+4. Configure Gmail SMTP in `.env` with your Gmail address and Google App Password. Keep the App Password private. Set `APP_BASE_URL` to the exact app URL and port. For local development without SMTP, a reset link is shown only when the request comes from the same computer. In production, configure a real SMTP provider.
+5. Start MongoDB, then run `npm start` and open the configured app URL.
+
+Accounts are created with the `user` role. To grant administrator access, create the account normally, then run:
+`npm run create-admin -- user@example.com`
+
+Admins can list user accounts through `GET /api/auth/admin/users`. The server enforces the admin role; changing the browser profile cannot grant permissions. Access tokens are held in memory and expire quickly. Refresh tokens are stored only as hashes in MongoDB and are rotated on refresh.
+
+Password reset links expire after 30 minutes, can only be used once, and revoke existing sessions when the password changes. OAuth provider sign-in is not configured and requires provider credentials and callback setup.
+
+The overview map supports mouse-wheel zoom and opens at zoom level 14 in a hybrid view combining satellite imagery, roads, and place names. Street map is available as an alternate. Clicking the SH-240 marker looks up and caches its address from OpenStreetMap Nominatim. The address lookup runs only when the marker is opened and requires an internet connection.
+
+Authentication endpoints normalize and validate account/profile inputs, restrict passwords to 8-72 UTF-8 bytes, rate-limit authentication and session requests, and verify only HS256 access tokens tied to active database sessions. Public registration cannot assign roles; administrator access is granted through the admin setup command.

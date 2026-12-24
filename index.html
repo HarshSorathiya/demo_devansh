@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Harvester Command Center</title>
+  <title>ShaktiNex | Harvester Command Center</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
@@ -18,7 +18,10 @@
           <span class="brand-mark">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11M8 20v-7h8v7M3 20h18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </span>
-          <span>Terra<span>Track</span></span>
+          <span class="brand-copy">
+            <span class="brand-name">Shakti<span>Nex</span></span>
+            <span class="brand-tagline">Smart harvesting, Smarter future</span>
+          </span>
         </div>
         <div class="auth-card">
       <div class="auth-card-heading">
@@ -30,28 +33,34 @@
         <button class="auth-tab active" type="button" role="tab" aria-selected="true" data-auth-mode="signin">Sign in</button>
         <button class="auth-tab" type="button" role="tab" aria-selected="false" data-auth-mode="signup">Create account</button>
       </div>
-      <div class="demo-notice"><strong>Frontend demo</strong><span>Forms are a prototype only. No password is checked or stored.</span></div>
+      <div class="demo-notice"><strong>Secure account access</strong><span>Passwords are protected and sessions are managed securely.</span></div>
       <form id="signInForm" class="auth-form">
-        <label>Email address<input name="email" type="email" autocomplete="email" placeholder="you@company.com" required></label>
-        <label class="password-label"><span>Password<button class="forgot-link" id="forgotPassword" type="button">Forgot password?</button></span><input name="password" type="password" autocomplete="current-password" placeholder="Enter any demo password" required></label>
+        <label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" placeholder="you@company.com" required></label>
+        <label class="password-label"><span>Password<button class="forgot-link" id="forgotPassword" type="button">Forgot password?</button></span><input name="password" type="password" autocomplete="current-password" maxlength="72" placeholder="Enter your password" required></label>
         <button class="auth-submit" type="submit">Sign in to dashboard <span>→</span></button>
       </form>
       <form id="passwordResetForm" class="auth-form" hidden>
-        <label>Email address<input name="email" type="email" autocomplete="email" placeholder="you@company.com" required></label>
-        <button class="auth-submit" type="submit">Send reset instructions <span>→</span></button>
+        <label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" placeholder="you@company.com" required></label>
+        <button class="auth-submit" type="submit">Request password reset <span>→</span></button>
         <button class="auth-back" id="backToSignIn" type="button">← Back to sign in</button>
       </form>
+      <form id="passwordUpdateForm" class="auth-form" hidden>
+        <label>New password<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" placeholder="At least 8 characters" required></label>
+        <label>Confirm new password<input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="72" placeholder="Repeat password" required></label>
+        <button class="auth-submit" type="submit">Save new password <span>→</span></button>
+        <button class="auth-back" id="cancelPasswordUpdate" type="button">← Back to sign in</button>
+      </form>
       <form id="signUpForm" class="auth-form" hidden>
-        <label>Full name<input name="name" type="text" autocomplete="name" placeholder="Your name" required></label>
-        <label>Email address<input name="email" type="email" autocomplete="email" placeholder="you@company.com" required></label>
+        <label>Full name<input name="name" type="text" autocomplete="name" minlength="2" maxlength="80" placeholder="Your name" required></label>
+        <label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" placeholder="you@company.com" required></label>
         <div class="auth-field-row">
-          <label>Password<input name="password" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required></label>
-          <label>Confirm password<input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Repeat password" required></label>
+          <label>Password<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" placeholder="At least 8 characters" required></label>
+          <label>Confirm password<input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="72" placeholder="Repeat password" required></label>
         </div>
-        <button class="auth-submit" type="submit">Create demo account <span>→</span></button>
+        <button class="auth-submit" type="submit">Create account <span>→</span></button>
       </form>
       <p class="auth-message" id="authMessage" role="status" aria-live="polite"></p>
-      <p class="auth-legal">Continuing opens a local dashboard preview on this device.</p>
+      <p class="auth-legal">Your account is protected by secure, expiring sessions.</p>
         </div>
       </div>
       <div class="auth-visual">
@@ -68,11 +77,14 @@
   </section>
 
   <aside class="sidebar">
-    <a class="brand" href="#" aria-label="TerraTrack home">
+    <a class="brand" href="#" aria-label="ShaktiNex home">
       <span class="brand-mark">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11M8 20v-7h8v7M3 20h18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </span>
-      <span>Terra<span>Track</span></span>
+      <span class="brand-copy">
+        <span class="brand-name">Shakti<span>Nex</span></span>
+        <span class="brand-tagline">Smart harvesting, Smarter future</span>
+      </span>
     </a>
 
     <nav class="nav-list" aria-label="Main navigation">
@@ -440,10 +452,10 @@
           <form id="profileForm">
             <div class="settings-section-head"><div><span class="eyebrow">ACCOUNT</span><h3>Profile details</h3></div></div>
             <div class="settings-fields">
-              <label>Full name<input id="profileName" name="name" type="text" autocomplete="name" required></label>
-              <label>Email address<input id="profileEmail" name="email" type="email" autocomplete="email" required></label>
-              <label>Role<input id="profileRole" name="role" type="text"></label>
-              <label>Region<input id="profileRegion" name="region" type="text"></label>
+              <label>Full name<input id="profileName" name="name" type="text" autocomplete="name" minlength="2" maxlength="80" required></label>
+              <label>Email address<input id="profileEmail" name="email" type="email" autocomplete="email" readonly></label>
+              <label>Role<input id="profileRole" name="role" type="text" readonly></label>
+              <label>Region<input id="profileRegion" name="region" type="text" maxlength="120"></label>
             </div>
             <div class="settings-section-head notification-head"><div><span class="eyebrow">ALERT PREFERENCES</span><h3>Notifications</h3></div></div>
             <label class="setting-row"><span><strong>Machine health alerts</strong><small>Get notified about engine, hydraulic, and CAN alerts.</small></span><input name="notification" type="checkbox" checked></label>
